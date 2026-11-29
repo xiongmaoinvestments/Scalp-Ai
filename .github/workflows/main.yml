@@ -1,0 +1,53 @@
+name: XAUUSD Scalp Bot Signal Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: "Send a sample XAUUSD signal alert immediately"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+  schedule:
+    # Runs every 15 minutes during active London / NY overlap window (08:00-17:59 UTC)
+    - cron: "*/15 8-17 * * 1-5"
+
+jobs:
+  signal-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send XAUUSD Telegram test alert
+        if: github.event_name == 'workflow_dispatch' && inputs.test_alert == 'true'
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          python3 - <<'EOF'
+          import os, requests
+
+          token = os.environ["TG_BOT_TOKEN"].strip()
+          chat_id = os.environ["TG_CHAT_ID"].strip()
+
+          msg = (
+              "XAUUSD [M15] — BUY (#Trend-Pullback Continuation)\n"
+              "Score: 85/100 | Pullback 85 | Sweep 45 | Div 35\n"
+              "W%R(14): -84.2 -> -74.5\n"
+              "Entry Zone: 2644.25 - 2645.75\n"
+              "Stop Loss: 2635.70\n"
+              "TP1: 2660.39 (~1.8R) | TP2: 2670.65 (~3.0R)\n"
+              "Risk: 0.75% | Session: London/NY (08:00-17:00 UTC) | Daily Stop: ON\n"
+              "Note: Workflow test alert from GitHub Actions (auto-execution OFF)."
+          )
+
+          resp = requests.post(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              json={"chat_id": chat_id, "text": msg},
+              timeout=15,
+          )
+          resp.raise_for_status()
+          print("Sent:", resp.json().get("ok"))
+          EOF
+          
