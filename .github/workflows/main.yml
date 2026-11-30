@@ -6,7 +6,7 @@ on:
       test_alert:
         description: "Send a sample XAUUSD signal alert immediately"
         required: false
-        default: "true"
+        default: "false"
         type: choice
         options:
           - "true"
@@ -19,35 +19,31 @@ jobs:
   signal-check:
     runs-on: ubuntu-latest
     steps:
-      - name: Send XAUUSD Telegram test alert
-        if: github.event_name == 'workflow_dispatch' && inputs.test_alert == 'true'
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run XAUUSD signal evaluator
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          ACTIVE_SESSIONS_UTC: "08:00-17:00"
+          MAX_SPREAD_POINTS: "35"
+          MAX_DAILY_LOSS_PCT: "2.0"
+          DEFAULT_RISK_PCT: "0.75"
+          MIN_CONFIDENCE_SCORE: "70"
+          AUTO_EXECUTE: "false"
         run: |
-          python3 - <<'EOF'
-          import os, requests
-
-          token = os.environ["TG_BOT_TOKEN"].strip()
-          chat_id = os.environ["TG_CHAT_ID"].strip()
-
-          msg = (
-              "XAUUSD [M15] — BUY (#Trend-Pullback Continuation)\n"
-              "Score: 85/100 | Pullback 85 | Sweep 45 | Div 35\n"
-              "W%R(14): -84.2 -> -74.5\n"
-              "Entry Zone: 2644.25 - 2645.75\n"
-              "Stop Loss: 2635.70\n"
-              "TP1: 2660.39 (~1.8R) | TP2: 2670.65 (~3.0R)\n"
-              "Risk: 0.75% | Session: London/NY (08:00-17:00 UTC) | Daily Stop: ON\n"
-              "Note: Workflow test alert from GitHub Actions (auto-execution OFF)."
-          )
-
-          resp = requests.post(
-              f"https://api.telegram.org/bot{token}/sendMessage",
-              json={"chat_id": chat_id, "text": msg},
-              timeout=15,
-          )
-          resp.raise_for_status()
-          print("Sent:", resp.json().get("ok"))
-          EOF
-          
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.test_alert }}" = "true" ]; then
+            python bot.py --test-alert
+          else
+            python bot.py
+          fi
